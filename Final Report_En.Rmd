@@ -1,0 +1,222 @@
+---
+title: "Bellabeat Case Study: Marketing Strategies from Fitness Data"
+author: "Trindade, Matheus M."
+date: "October 2025"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    theme: united
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message=FALSE, warning=FALSE)
+```
+
+<style>
+body {
+text-align: justify}
+</style>
+
+# Phase 1: Ask
+
+**Deliverable: A clear statement of the business task**
+
+The objective of this case study is to analyze consumer usage data from smart fitness devices to identify trends and behavioral patterns. The insights extracted from this analysis will serve as a foundation for developing new marketing strategies for Bellabeat, a technology company focused on wellness products for women. The recommendations should be directed to the co-founder, Urška Sršen, and the marketing team.
+
+# Phase 2: Prepare
+
+**Deliverable: A description of the data sources used**
+
+This analysis will use the public dataset **FitBit Fitness Tracker Data**, available on Kaggle. This data was collected through a survey of 35 Fitbit users via Amazon Mechanical Turk between March 12th and May 12th, 2016. For this study, we will use five specific files: `dailyActivity_merged.csv`, `hourlySteps_merged.csv`, `hourlyCalories_merged.csv`, `hourlyIntensities_merged.csv`, and `weightLogInfo_merged.csv`.
+
+**Limitations:** The sample size of 35 participants is small and may not be representative of all smart device users. Furthermore, the data is from 2016 and may not reflect current usage trends. Demographic information such as gender and age is not available. The dataset on weight (`weightLogInfo_merged.csv`) contains data from only 11 of the 35 participants.
+
+# Phase 3: Process
+
+**Deliverable: Documentation of any data cleaning or manipulation**
+
+Data processing was performed using the R programming language. The following steps were executed:
+
+1.  **Loading:** The `tidyverse`, `lubridate`, and `janitor` packages were loaded for data manipulation and cleaning.
+2.  **Importing:** The five CSV files were imported into R dataframes.
+3.  **Standardizing:** Column names were standardized to *snake_case* format (lowercase with underscores) for easier handling.
+4.  **Formatting:** Date and time columns were converted from character formats to the correct data types (`Date` and `POSIXct`) to allow for time-based analysis.
+5.  **Checking for Duplicates:** It was verified that the dataframes contained no duplicate rows.
+
+```{r load_and_process_data, echo=TRUE}
+# Load packages
+library(tidyverse)
+library(lubridate)
+library(janitor)
+
+# Import datasets
+daily_activity <- read_csv("dailyActivity_merged.csv")
+hourly_steps <- read_csv("hourlySteps_merged.csv")
+hourly_calories <- read_csv("hourlyCalories_merged.csv")
+hourly_intensities <- read_csv("hourlyIntensities_merged.csv")
+weight_log <- read_csv("weightLogInfo_merged.csv")
+
+# Clean column names
+daily_activity <- clean_names(daily_activity)
+hourly_steps <- clean_names(hourly_steps)
+hourly_calories <- clean_names(hourly_calories)
+hourly_intensities <- clean_names(hourly_intensities)
+weight_log <- clean_names(weight_log)
+
+# Format date and time columns and remove duplicates
+daily_activity$activity_date <- as.Date(daily_activity$activity_date, format="%m/%d/%Y")
+hourly_steps$activity_hour <- mdy_hms(hourly_steps$activity_hour)
+hourly_calories$activity_hour <- mdy_hms(hourly_calories$activity_hour)
+hourly_intensities$activity_hour <- mdy_hms(hourly_intensities$activity_hour)
+
+daily_activity <- daily_activity %>% distinct()
+```
+
+# Phase 4: Analyze
+
+**Deliverable: A summary of the analysis**
+
+We began the analysis with a statistical summary of the main variables to understand the general user behavior.
+
+```{r statistical_summary, echo=TRUE}
+# Calculate descriptive statistics for the daily_activity dataframe
+daily_activity %>%
+  select(total_steps,
+         total_distance,
+         sedentary_minutes,
+         calories) %>%
+  summary()
+
+# Calculate the average minutes for each activity level
+daily_activity %>%
+  select(very_active_minutes,
+         fairly_active_minutes,
+         lightly_active_minutes) %>%
+  colMeans()
+```
+
+> **Initial Findings:**
+> The initial descriptive analysis reveals important insights into user habits:
+>
+> * **Activity Level:** The average daily step count is **6,547**, which is considerably below the 10,000 steps recommended by health organizations.
+> * **Sedentary Behavior:** Users spend an average of **995.3 minutes (approx. 16.6 hours) per day in sedentary activities**.
+> * **Activity Intensity:** Most of the active time is spent in light intensity activities (**170.07 minutes**), with only **16.62 minutes** in high-intensity activities.
+
+**Deepening the Analysis: Generating Data for English Version**
+
+To create visualizations in English, we will now process the data to generate English outputs, including weekday names and translated column headers for our summary files.
+
+```{r analysis_and_export_en, echo=TRUE}
+# Set locale to English to ensure weekday names are in English
+# For Windows, use "English_United States.1252". For Mac/Linux, try "en_US.UTF-8"
+Sys.setlocale("LC_TIME", "English_United States.1252")
+
+# --- Daily and Weekly Data ---
+daily_activity_en <- daily_activity %>%
+  mutate(day_of_week = wday(activity_date, label = TRUE, week_start = 1))
+
+summary_weekly_en <- daily_activity_en %>%
+  group_by(day_of_week) %>%
+  summarise(
+    avg_steps = mean(total_steps),
+    avg_sedentary_minutes = mean(sedentary_minutes),
+    avg_calories = mean(calories)
+  )
+
+# --- Hourly Data (with correction) ---
+hourly_activity_base <- hourly_steps %>%
+  left_join(hourly_calories, by = c("id", "activity_hour")) %>%
+  left_join(hourly_intensities, by = c("id", "activity_hour"))
+
+hourly_activity_en <- hourly_activity_base %>%
+  mutate(date = as.Date(activity_hour)) %>%
+  mutate(day_of_week = wday(date, label = TRUE, week_start = 1)) %>%
+  mutate(hour = hour(activity_hour)) # This line creates the 'hour' column
+
+# --- Final Export for Tableau ---
+write.csv(daily_activity_en, "daily_activity_cleaned_en.csv", row.names = FALSE)
+write.csv(summary_weekly_en, "summary_weekly_en.csv", row.names = FALSE)
+write.csv(hourly_activity_en, "hourly_activity_cleaned_en.csv", row.names = FALSE)
+```
+
+# Phase 5: Share
+
+**Deliverable: Supporting visualizations and key findings**
+
+After the exploratory analysis in R, the data was exported to Tableau to create visualizations that could clearly communicate usage trends. Three main charts were created and combined into an interactive dashboard to present the complete story.
+
+**Final Dashboard: Analysis of Fitness Device User Habits**
+
+The dashboard below summarizes the main findings. It allows filtering by day of the week for a more in-depth analysis of activity patterns.
+
+```{r dashboard, echo=FALSE, out.width="100%", fig.align="center"}
+knitr::include_graphics("img/CP1.1_gda-en.png")
+```
+---
+**Key Visual Findings:**
+
+**1. Average Steps by Day of the Week:**
+The first bar chart reveals that user activity is relatively consistent throughout the week, with a slight dip on Tuesdays and a subtle peak on Saturdays. However, on no day does the average step count reach the recommended goal of 10,000.
+
+```{r barchart, echo=FALSE, out.width="80%", fig.align="center"}
+knitr::include_graphics("img/CP1.2_gda-en.png")
+```
+
+**2. Activity Pattern Throughout the Day:**
+The line chart clearly shows two activity peaks during the day: one around lunchtime (12-2 PM) and another in the late afternoon (5-7 PM). The rest of the day, especially the morning and late night, is characterized by mostly sedentary behavior.
+
+```{r linechart, echo=FALSE, out.width="80%", fig.align="center"}
+knitr::include_graphics("img/CP1.3_gda-en.png")
+```
+
+**3. Correlation Between Steps and Calories:**
+The scatter plot confirms a strong positive correlation between the total number of steps and calories burned. The upward trend line visually demonstrates that an increase in physical activity is directly linked to higher caloric expenditure, reinforcing the importance of encouraging users to move more.
+
+```{r scatterplot, echo=FALSE, out.width="80%", fig.align="center"}
+knitr::include_graphics("img/CP1.4_gda-en.png")
+```
+> **Note:** For an interactive experience, the dashboard can be accessed publicly via   
+*https://public.tableau.com/app/profile/clusterjedi/viz/Capstone1-en/MainDashboard_En*
+
+# Phase 6: Act
+
+**Deliverable: High-level recommendations based on the analysis**
+
+#### Summary of Findings (The Story Behind the Data)
+
+Our analysis of data from 35 fitness device users revealed three clear trends about their habits:
+
+1.  **Most Users are Sedentary:** The most alarming finding is that users spend an average of **16.6 hours per day inactive**. The average daily step count (6,547) is significantly below the 10,000 steps recommended for a healthy lifestyle. This indicates that although they use a tracking device, most do not use it to achieve consistent activity goals.
+2.  **Activity Peaks are Short and Predictable:** User activity is not evenly distributed throughout the day. Our dashboard clearly shows that activity peaks are concentrated in two main periods: **lunchtime (12-2 PM)** and the **early evening (5-7 PM)**. The rest of the day, especially the morning, is marked by low activity.
+3.  **Usage is Consistent, but Without Major Weekly Peaks:** Although there is a slight drop in activity on Tuesdays, the usage pattern is relatively constant throughout the week, including weekends. This suggests that users maintain a similar routine every day, rather than compensating for weekday inactivity with intense exercise on Saturday or Sunday.
+
+#### Final Conclusion
+
+The data shows that current fitness device users are creatures of habit with predictable daily routines but an overall activity level that is below ideal. The opportunity for Bellabeat is not to convince people to radically change their lives, but to **integrate more activity and wellness into their existing routines**.
+
+#### Strategic Recommendations for Bellabeat
+
+Based on these conclusions, we present three recommendations for the marketing team:
+
+**1. Focus on Small Goals and Daily Opportunities (Content Marketing and Notifications):**
+
+- **Action:** Instead of promoting ambitious goals like "10,000 steps a day," Bellabeat's communication should focus on "micro-goals" that fit into existing activity peaks. The Bellabeat app could send smart, personalized notifications, such as:
+    - *At 12 PM:* "Lunchtime! How about a 15-minute walk to burn an extra 100 calories today?"  
+    - *At 5:30 PM:* "End of the workday! Take the opportunity to walk around the block and reach your step goal."
+
+- **Why:** This leverages the user's natural behavior, making the suggestion more relevant and likely to be followed, helping to gradually increase daily active time.
+
+**2. Create Mid-Week Social Challenges (In-App Engagement):**
+
+- **Action:** Launch challenges within the Bellabeat app focused specifically on lower-activity days (like Tuesday in our analysis). For example, an "Active Tuesday" challenge where users can compete with friends to see who reaches 7,000 steps first.
+
+- **Why:** Gamification and social elements are powerful motivators. Focusing on a specific day creates a sense of urgency and community, turning a low-activity day into a peak engagement moment for the brand.
+
+**3. Position Bellabeat as a Holistic Wellness Tool (Brand Strategy):**
+
+- **Action:** Use the insight from the correlation between steps and calories in marketing campaigns to position Bellabeat products not just as fitness trackers, but as tools for overall well-being. Campaigns can highlight how small changes in daily activity, tracked by the device, lead to concrete benefits (like "burn the equivalent of an extra piece of chocolate a day with just a 20-minute walk").
+
+- **Why:** This connects the product's functionality (counting steps) to a desired and easy-to-understand outcome (calorie management, more energy), which is much more powerful and appealing to Bellabeat's female target audience than just talking about data and metrics.
+
+---
